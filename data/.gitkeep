@@ -1,2 +1,5 @@
 # Keep tag references
 ./dicom_tag_references.json
+
+# Keep class mappings
+./classes.txt
