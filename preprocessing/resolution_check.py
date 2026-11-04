@@ -21,8 +21,8 @@ def parse_arguments():
         "output_dir",
         type=Path,
         nargs="?",
-        default=project_dir / "data" / "output",
-        help="Folder containing PNG images (default: data/output)",
+        default=project_dir / "data" / "input" / "png",
+        help="Folder containing PNG images (default: data/input/png)",
     )
     return parser.parse_args()
 

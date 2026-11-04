@@ -147,23 +147,23 @@ def parse_arguments():
     parser = argparse.ArgumentParser(
         description=(
             "Extract selected metadata properties from DICOM files and write "
-            "JSON aggregates. By default, reads from data/input and writes "
-            "aggregates to data/output."
+            "JSON aggregates. By default, reads from data/input/dcm and writes "
+            "aggregates to data/input/json."
         )
     )
     parser.add_argument(
         "input_dir",
         type=Path,
         nargs="?",
-        default=project_dir / "data" / "input",
-        help="Folder containing DICOM files (default: data/input)",
+        default=project_dir / "data" / "input" / "dcm",
+        help="Folder containing DICOM files (default: data/input/dcm)",
     )
     parser.add_argument(
         "output_dir",
         type=Path,
         nargs="?",
-        default=project_dir / "data" / "output",
-        help="Folder for property JSON aggregates (default: data/output)",
+        default=project_dir / "data" / "input" / "json",
+        help="Folder for property JSON aggregates (default: data/input/json)",
     )
     parser.add_argument(
         "--aggregate-file",

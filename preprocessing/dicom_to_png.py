@@ -39,15 +39,23 @@ def parse_arguments():
         "input_dir",
         type=Path,
         nargs="?",
-        default=project_dir / "data" / "input",
-        help="Folder containing DICOM images (default: data/input)",
+        default=project_dir / "data" / "input" / "dcm",
+        help="Folder containing DICOM images (default: data/input/dcm)",
     )
     parser.add_argument(
         "output_dir",
         type=Path,
         nargs="?",
-        default=project_dir / "data" / "output",
-        help="Folder for PNG images (default: data/output)",
+        default=project_dir / "data" / "input" / "png",
+        help="Folder for PNG images (default: data/input/png)",
+    )
+    parser.add_argument(
+        "--annotations-dir",
+        type=Path,
+        default=project_dir / "data" / "input" / "xml",
+        help=(
+            "Folder containing XML annotations (default: data/input/xml)"
+        ),
     )
     parser.add_argument(
         "--window-center",
@@ -193,7 +201,7 @@ def annotation_dicom_path(xml_path, patient_id, dicom_paths):
     return dicom_paths[image_number - 1]
 
 
-def annotated_dicom_selections(input_dir, candidate_paths):
+def annotated_dicom_selections(input_dir, candidate_paths, annotations_dir=None):
     dicoms_by_patient = {}
     for source_path in candidate_paths:
         patient_id = source_path.relative_to(input_dir).parts[0]
@@ -201,15 +209,25 @@ def annotated_dicom_selections(input_dir, candidate_paths):
 
     selected_paths = set()
     errors = 0
-    for patient_dir in sorted(path for path in input_dir.iterdir() if path.is_dir()):
-        patient_id = patient_dir.name
-        xml_paths = sorted(
-            path
-            for path in patient_dir.iterdir()
-            if path.is_file() and path.suffix.casefold() == ".xml"
-        )
-        if not xml_paths:
-            continue
+    search_dir = annotations_dir or input_dir
+    xml_paths = sorted(
+        path
+        for path in search_dir.rglob("*")
+        if path.is_file() and path.suffix.casefold() == ".xml"
+    )
+    for xml_path in xml_paths:
+        if xml_path.parent == search_dir:
+            match = re.fullmatch(r"(.+)_(\d+)", xml_path.stem)
+            if match is None:
+                logging.error(
+                    "Annotation filename must be <patient id>_<number>.xml: %s",
+                    xml_path,
+                )
+                errors += 1
+                continue
+            patient_id = match.group(1)
+        else:
+            patient_id = xml_path.parent.name
 
         dicom_paths = sorted(
             dicoms_by_patient.get(patient_id, []),
@@ -220,17 +238,14 @@ def annotated_dicom_selections(input_dir, candidate_paths):
             errors += 1
             continue
 
-        for xml_path in xml_paths:
-            try:
-                selected_path = annotation_dicom_path(
-                    xml_path, patient_id, dicom_paths
-                )
-            except ValueError as error:
-                logging.error("Could not select a DICOM for %s: %s", xml_path, error)
-                errors += 1
-                continue
+        try:
+            selected_path = annotation_dicom_path(xml_path, patient_id, dicom_paths)
+        except ValueError as error:
+            logging.error("Could not select a DICOM for %s: %s", xml_path, error)
+            errors += 1
+            continue
 
-            selected_paths.add(selected_path)
+        selected_paths.add(selected_path)
 
     if errors:
         logging.error(
@@ -250,11 +265,18 @@ def main():
 
     input_dir = args.input_dir.expanduser().resolve()
     output_dir = args.output_dir.expanduser().resolve()
+    annotations_dir = args.annotations_dir.expanduser().resolve()
     if not input_dir.is_dir():
         logging.error("Input folder does not exist or is not a directory: %s", input_dir)
         return 2
     if input_dir == output_dir or input_dir in output_dir.parents:
         logging.error("Output folder must differ from and not be inside the input folder.")
+        return 2
+    if args.annotations_only and annotations_dir and not annotations_dir.is_dir():
+        logging.error(
+            "Annotation folder does not exist or is not a directory: %s",
+            annotations_dir,
+        )
         return 2
     if not math.isfinite(args.window_center):
         logging.error("Window center must be a finite number.")
@@ -270,7 +292,9 @@ def main():
     selected_paths = None
     if args.annotations_only:
         candidate_paths, skipped = annotation_dicom_candidates(input_dir)
-        selected_paths = annotated_dicom_selections(input_dir, candidate_paths)
+        selected_paths = annotated_dicom_selections(
+            input_dir, candidate_paths, annotations_dir
+        )
         if selected_paths is None:
             return 1
 

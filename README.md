@@ -13,9 +13,14 @@ The datasets used for this work are from:
 - `preprocessing/dicom_tag_extractor.py` — extracts a curated subset of DICOM metadata and writes patient-level JSON aggregates.
 - `preprocessing/dicom_to_png.py` — converts DICOM CT slices/volumes to windowed grayscale PNGs, optionally limited to XML-annotated images.
 - `preprocessing/organize_annotation_xmls.py` — aggregates XML annotations into `data/input/annotations.csv`.
-- `preprocessing/resolution_check.py` — recursively verifies that PNGs under `data/output/` are 512 x 512 pixels.
-- `preprocessing/grayscale_check.py` — recursively checks PNGs under `data/output/` for grayscale images.
+- `preprocessing/resolution_check.py` — recursively verifies that PNGs under `data/input/png/` are 512 x 512 pixels.
+- `preprocessing/grayscale_check.py` — recursively checks PNGs under `data/input/png/` for grayscale images.
 - `data/dicom_tag_reference.json` — reference list of DICOM tags retained during metadata extraction.
+
+Preprocessing inputs and generated files stay under `data/input/`: patient
+DICOMs belong in `dcm/<patient>/`, XML annotations are stacked in `xml/`,
+converted PNGs are written to `png/`, and patient-level metadata aggregates
+are written to `json/`.
 
 ## Setup
 
@@ -30,12 +35,14 @@ python -m pip install -r requirements.txt
 Run a quick syntax check across the project before using the scripts:
 
 ```sh
-python -m compileall model preprocessing
+python -m compileall preprocessing
 ```
 
 ## Extract DICOM metadata
 
-By default, the tag extractor reads DICOM files recursively from `data/input/` and writes one `dicom_properties.json` file per patient folder under `data/output/`:
+By default, the tag extractor reads DICOM files recursively from
+`data/input/dcm/` and writes one `dicom_properties.json` file per patient under
+`data/input/json/`:
 
 ```sh
 python preprocessing/dicom_tag_extractor.py
@@ -76,7 +83,9 @@ python preprocessing/dicom_to_png.py \
   --window-center 40 --window-width 400
 ```
 
-By default the script reads recursively from `data/input/` and writes output PNGs under `data/output/`, preserving the relative folder structure so patient data stays grouped. Override the folders with positional arguments:
+By default the script reads recursively from `data/input/dcm/` and writes PNGs
+under `data/input/png/`, preserving the relative folder structure so patient
+data stays grouped. Override the folders with positional arguments:
 
 ```sh
 python preprocessing/dicom_to_png.py /path/to/dicom-input /path/to/png-output \
@@ -90,17 +99,19 @@ python preprocessing/dicom_to_png.py \
   --window-center 40 --window-width 400 --annotations-only
 ```
 
-In this mode, the script reads annotations from `data/input/<patient>/` (or
-from the root of `data/input/` when the patient ID is in the XML filename).
-It orders valid DICOMs in each patient folder by filename, then uses each
+In this mode, the script reads the XML annotations stacked in
+`data/input/xml/`. Pass `--annotations-dir` to use a different annotation
+folder.
+It orders valid DICOMs in each patient folder numerically by filename (the
+first number does not need to be 1), then uses each
 `<patient id>_<helpful number>.xml` filename to select an image. The selected
 one-based DICOM index is the number of valid DICOM files minus the helpful
-number. For example, with 70 valid DICOM files and helpful number 41, it
-selects the 29th file in filename order. Multiple XML files can select multiple
+number. For example, files `71.dcm` through `140.dcm` give 70 images; with
+helpful number 41, it selects the 29th file, `99.dcm`. Multiple XML files can select multiple
 images. All frames of a selected multiframe DICOM are converted. The selected
 files receive the same HU windowing and 512 x 512 resizing as a full
-conversion. Malformed or out-of-range annotations stop the run before any
-PNGs are written.
+conversion. Invalid annotation filenames or out-of-range image selections stop
+the run before any PNGs are written.
 
 The conversion process:
 
@@ -114,7 +125,7 @@ By default, the input files are kept. Pass `--delete-input` to remove successful
 
 ## Check PNG resolutions
 
-Recursively check that every PNG under `data/output/` is 512 x 512 pixels:
+Recursively check that every PNG under `data/input/png/` is 512 x 512 pixels:
 
 ```sh
 python preprocessing/resolution_check.py
@@ -130,7 +141,7 @@ python preprocessing/resolution_check.py /path/to/png-output
 
 ## Check PNG grayscale
 
-Recursively check that PNGs under `data/output/` are grayscale:
+Recursively check that PNGs under `data/input/png/` are grayscale:
 
 ```sh
 python preprocessing/grayscale_check.py
@@ -144,21 +155,25 @@ python preprocessing/grayscale_check.py /path/to/png-output
 
 ## Aggregate XML annotations
 
-Aggregate XML files in `data/input/` and its patient folders into
+Aggregate XML files stacked in `data/input/xml/` against DICOMs in
+`data/input/dcm/<patient>/` into
 `data/input/annotations.csv`:
 
 ```sh
 python preprocessing/organize_annotation_xmls.py
 ```
 
-For each `<patient id>_<helpful number>.xml`, the script uses the same
-selection logic as `dicom_to_png.py`: it filters invalid DICOMs, sorts the
-remaining files in that patient's folder, and selects the file at
-`valid file count - helpful number`. The CSV columns are `filename`, `xmin`,
-`ymin`, `xmax`, and `ymax`. `filename` is the selected DICOM's PNG path
+For each
+`<patient id>_<helpful number>.xml`, it uses the same selection logic as
+`dicom_to_png.py`: it filters invalid DICOMs, sorts the remaining files in that
+patient's folder numerically by filename, and selects the file at
+`valid file count - helpful number`. The XML basename is matched against
+`data/input/classes.txt`, which assigns class IDs `0` (background), `1` (acc),
+and `2` (scc). The CSV includes `class_id` and `class_name` along with
+`filename`, `xmin`, `ymin`, `xmax`, and `ymax`. `filename` is the selected DICOM's PNG path
 relative to the PNG output folder, preserving the patient folder; it is not the
 XML's `<filename>` value. For example, if the selected DICOM is
-`data/input/0001/_99.DCM`, the CSV filename is `0001/_99.png`. XML files with
+`data/input/dcm/0001/_99.DCM`, the CSV filename is `0001/_99.png`. XML files with
 multiple objects produce one row per bounding box, and the XML files are left
 unchanged. The CSV is written to the selected input folder and replaces any
 existing `annotations.csv` there. Override the input folder with a positional

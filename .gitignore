@@ -1,10 +1,10 @@
 # Specific .gitignore rules
 # ignore data files - too large for version control
-data/input/
+data/input/*
 data/output/
 
-# keep the empty data directory in version control
-!data/.gitkeep
+# Keep class mappings
+!data/input/classes.txt
 
 # <---- .gitignore template ---->
 # Byte-compiled / optimized / DLL files

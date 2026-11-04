@@ -25,6 +25,7 @@ def check_image(path: Path) -> str | None:
 
 
 def main() -> int:
+	project_dir = Path(__file__).resolve().parents[1]
 	parser = argparse.ArgumentParser(
 		description="Recursively verify that images are three-channel grayscale."
 	)
@@ -32,8 +33,8 @@ def main() -> int:
 		"output_dir",
 		nargs="?",
 		type=Path,
-		default=Path("."),
-		help="directory containing output images (default: current directory)",
+		default=project_dir / "data" / "input" / "png",
+		help="directory containing PNG images (default: data/input/png)",
 	)
 	args = parser.parse_args()
 
