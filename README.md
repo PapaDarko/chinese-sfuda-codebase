@@ -13,9 +13,9 @@ The datasets used for this work are from:
 - `preprocessing/dicom_tag_extractor.py` — extracts a curated subset of DICOM metadata and writes patient-level JSON aggregates.
 - `preprocessing/dicom_to_png.py` — converts DICOM CT slices/volumes listed in `data/input/annotations.csv` to windowed grayscale PNGs.
 - `preprocessing/dicom_to_bmp_matches.py` — converts patient DICOMs to HU-scaled BMPs, writes PNGs only for exact matches, and updates annotation class IDs from reference BMP folders.
-- `preprocessing/organize_annotations.py` — updates annotation class labels from `data/input/classes.txt`.
-- `preprocessing/resolution_check.py` — recursively verifies that PNGs under `data/input/png/` are 512 x 512 pixels.
-- `preprocessing/grayscale_check.py` — recursively checks PNGs under `data/input/png/` for grayscale images.
+- `preprocessing/norm_annotations.py` — normalizes annotation CSV rows to 2D image and bounding-box columns.
+- `preprocessing/resolution_check.py` — recursively verifies 512 x 512 PNG dimensions under `data/input/png/`.
+- `preprocessing/grayscale_check.py` — recursively checks that RGB PNGs under `data/input/png/` have identical channels.
 - `data/dicom_tag_reference.json` — reference list of DICOM tags retained during metadata extraction.
 
 Preprocessing inputs and generated files stay under `data/input/`: patient
@@ -139,7 +139,8 @@ python preprocessing/dicom_to_bmp_matches.py \
 
 ## Check PNG resolutions
 
-Recursively check that every PNG under `data/input/png/` is 512 x 512 pixels:
+For outputs produced by `dicom_to_png.py`, recursively check that every PNG
+under `data/input/png/` is 512 x 512 pixels:
 
 ```sh
 python preprocessing/resolution_check.py
@@ -155,39 +156,41 @@ python preprocessing/resolution_check.py /path/to/png-output
 
 ## Check PNG grayscale
 
-Recursively check that PNGs under `data/input/png/` are grayscale:
+Recursively check that PNGs under `data/input/png/` are three-channel RGB
+grayscale images:
 
 ```sh
 python preprocessing/grayscale_check.py
 ```
 
-To check a different folder, pass it as an argument:
+This check is intended for the RGB PNGs produced by `dicom_to_png.py`.
+It does not treat the single-channel PNGs produced by
+`dicom_to_bmp_matches.py` as RGB grayscale. To check a different folder, pass
+it as an argument:
 
 ```sh
 python preprocessing/grayscale_check.py /path/to/png-output
 ```
 
-## Update annotation class labels
+## Update annotation class IDs
 
-Use the standalone class markers in `data/input/classes.txt` to update
-`class_id` and `class_name` in `data/input/annotations.csv`:
-
-```sh
-python preprocessing/organize_annotations.py
-```
+`dicom_to_bmp_matches.py` uses the standalone class markers in
+`data/input/classes.txt` to update `class_id` in
+`data/input/annotations.csv`. The marker `0` is benign, `1` is adenocarcinoma
+(acc), and `2` is squamous cell carcinoma (scc). The matching script does not
+change `class_name`.
 
 Each standalone `0`, `1`, or `2` marker applies to the following image filenames
 until the next marker; repeated markers start another section of that class.
-The markers map directly to `class_id` values and names: `0` → `benign`,
-`1` → `acc`, and `2` → `scc`. Image names such as `0001_41.bmp` are matched to
-CSV paths such as `0001/41.png`. Only existing CSV rows are updated; class-list
-images missing from the CSV are not added. CSV rows without a class-list match
-are left with blank class fields and reported. Override the inputs with:
+Image names such as `0001_41.bmp` are matched to CSV paths such as
+`0001/41.png`. Only existing CSV rows are updated; class-list images missing
+from the CSV are not added. Override the inputs with:
 
 ```sh
-python preprocessing/organize_annotations.py \
-  --classes-file /path/to/classes.txt \
-  --annotations-csv /path/to/annotations.csv
+python preprocessing/dicom_to_bmp_matches.py \
+  /path/to/dicom-input /path/to/reference-bmps /path/to/png-output \
+  --annotations-csv /path/to/annotations.csv \
+  --classes-file /path/to/classes.txt
 ```
 
 ## Normalize annotations to 2D
