@@ -2,6 +2,7 @@
 """Convert DICOM CT images to windowed grayscale PNG files."""
 
 import argparse
+import csv
 import logging
 import math
 import re
@@ -32,7 +33,7 @@ def parse_arguments():
     parser = argparse.ArgumentParser(
         description=(
             "Convert DICOM CT images to PNG using the supplied HU window center "
-            "and width. Input folders are searched recursively."
+            "and width. Only images listed in annotations.csv are converted."
         )
     )
     parser.add_argument(
@@ -50,12 +51,10 @@ def parse_arguments():
         help="Folder for PNG images (default: data/input/png)",
     )
     parser.add_argument(
-        "--annotations-dir",
+        "--annotations-csv",
         type=Path,
-        default=project_dir / "data" / "input" / "xml",
-        help=(
-            "Folder containing XML annotations (default: data/input/xml)"
-        ),
+        default=project_dir / "data" / "input" / "annotations.csv",
+        help="CSV file with image filenames to convert (default: data/input/annotations.csv)",
     )
     parser.add_argument(
         "--window-center",
@@ -75,14 +74,6 @@ def parse_arguments():
         "--delete-input",
         action="store_true",
         help="Delete successfully converted files from the input folder after conversion",
-    )
-    parser.add_argument(
-        "--annotations-only",
-        action="store_true",
-        help=(
-            "Convert only images selected by XML annotations in each "
-            "patient's annotations folder"
-        ),
     )
     return parser.parse_args()
 
@@ -111,17 +102,6 @@ def read_frames(source_path):
     return frames, photometric
 
 
-def validate_dicom_header(source_path):
-    dataset = pydicom.dcmread(source_path, stop_before_pixels=True)
-    photometric = getattr(dataset, "PhotometricInterpretation", "")
-    if photometric not in {"MONOCHROME1", "MONOCHROME2"}:
-        raise ValueError(f"unsupported photometric interpretation: {photometric!r}")
-    if int(getattr(dataset, "Rows", 0)) < 1 or int(
-        getattr(dataset, "Columns", 0)
-    ) < 1:
-        raise ValueError("DICOM image has invalid rows or columns")
-
-
 def frame_destinations(destination_base, frame_count):
     if frame_count == 1:
         return [destination_base]
@@ -148,115 +128,92 @@ def convert_file(source_path, destination_base, center, width):
 
 
 def dicom_sort_key(path):
-    numbers = re.findall(r"\d+", path.name)
-    number = int(numbers[0]) if numbers else math.inf
-    natural_name = tuple(
-        (0, int(part)) if part.isdigit() else (1, part.casefold())
-        for part in re.split(r"(\d+)", path.name)
+    stem = path.stem.lstrip("_")
+    return (
+        tuple(
+            (0, int(part)) if part.isdigit() else (1, part.casefold())
+            for part in re.split(r"(\d+)", stem)
+            if part
+        )
+        if stem
+        else ((1, stem),)
     )
-    return number, natural_name
 
 
-def annotation_dicom_candidates(input_dir):
-    candidate_paths = []
-    skipped = 0
-    for patient_dir in sorted(path for path in input_dir.iterdir() if path.is_dir()):
-        for source_path in sorted(
+def dicom_path_by_index(patient_id, image_number, dicom_paths):
+    ordered_paths = sorted(dicom_paths, key=dicom_sort_key, reverse=True)
+    if not 0 <= image_number < len(ordered_paths):
+        raise ValueError(
+            f"image number {image_number} is outside the valid range "
+            f"0-{len(ordered_paths) - 1} ({len(ordered_paths)} DICOM files "
+            f"for patient {patient_id})"
+        )
+    return ordered_paths[image_number]
+
+
+def annotated_dicom_paths(annotations_csv, input_dir):
+    try:
+        with annotations_csv.open(newline="", encoding="utf-8") as csv_file:
+            reader = csv.DictReader(csv_file)
+            if not reader.fieldnames or "image" not in reader.fieldnames:
+                raise ValueError(
+                    f"CSV file must contain an 'image' column: {annotations_csv}"
+                )
+            selections = set()
+            for row in reader:
+                image = row.get("image", "").strip()
+                if image:
+                    image_path = Path(image.replace("\\", "/"))
+                    if (
+                        image_path.is_absolute()
+                        or len(image_path.parts) != 2
+                        or ".." in image_path.parts
+                    ):
+                        raise ValueError(
+                            f"image value must use <patient>/<image number>.png format: {image}"
+                        )
+                    patient_id = image_path.parts[0]
+                    match = re.fullmatch(r"_?(\d+)", image_path.stem)
+                    if match is None:
+                        raise ValueError(f"image number must be numeric: {image}")
+                    selections.add(
+                        (patient_id, int(match.group(1)), image_path)
+                    )
+    except (OSError, UnicodeError, csv.Error) as error:
+        raise ValueError(
+            f"Could not read annotations CSV {annotations_csv}: {error}"
+        ) from error
+
+    if not selections:
+        raise ValueError(
+            f"No image filenames found in annotations CSV {annotations_csv}"
+        )
+
+    selected_images = set()
+    for patient_id, image_number, destination_relative in sorted(selections):
+        patient_dir = input_dir / patient_id
+        if not patient_dir.is_dir():
+            logging.warning(
+                "No DICOM folder found for patient %s: %s",
+                patient_id,
+                patient_dir,
+            )
+            continue
+        dicom_paths = [
             path
             for path in patient_dir.iterdir()
             if path.is_file() and path.suffix.casefold() == ".dcm"
-        ):
-            try:
-                validate_dicom_header(source_path)
-            except (
-                InvalidDicomError,
-                OSError,
-                ValueError,
-                TypeError,
-                RuntimeError,
-                NotImplementedError,
-                EOFError,
-                AttributeError,
-            ) as error:
-                logging.warning("Skipping %s: %s", source_path, error)
-                skipped += 1
-                continue
-            candidate_paths.append(source_path)
-    return candidate_paths, skipped
-
-
-def annotation_dicom_path(xml_path, patient_id, dicom_paths):
-    match = re.fullmatch(rf"{re.escape(patient_id)}_(\d+)", xml_path.stem)
-    if match is None:
-        raise ValueError(f"Annotation filename must be {patient_id}_<number>.xml")
-
-    helpful_number = int(match.group(1))
-    image_number = len(dicom_paths) - helpful_number
-    if helpful_number < 1 or not 1 <= image_number <= len(dicom_paths):
-        raise ValueError(
-            f"selected image {image_number} is outside the valid range "
-            f"1-{len(dicom_paths)} ({len(dicom_paths)} DICOM files, "
-            f"helpful number {helpful_number})"
-        )
-    return dicom_paths[image_number - 1]
-
-
-def annotated_dicom_selections(input_dir, candidate_paths, annotations_dir=None):
-    dicoms_by_patient = {}
-    for source_path in candidate_paths:
-        patient_id = source_path.relative_to(input_dir).parts[0]
-        dicoms_by_patient.setdefault(patient_id, []).append(source_path)
-
-    selected_paths = set()
-    errors = 0
-    search_dir = annotations_dir or input_dir
-    xml_paths = sorted(
-        path
-        for path in search_dir.rglob("*")
-        if path.is_file() and path.suffix.casefold() == ".xml"
-    )
-    for xml_path in xml_paths:
-        if xml_path.parent == search_dir:
-            match = re.fullmatch(r"(.+)_(\d+)", xml_path.stem)
-            if match is None:
-                logging.error(
-                    "Annotation filename must be <patient id>_<number>.xml: %s",
-                    xml_path,
-                )
-                errors += 1
-                continue
-            patient_id = match.group(1)
-        else:
-            patient_id = xml_path.parent.name
-
-        dicom_paths = sorted(
-            dicoms_by_patient.get(patient_id, []),
-            key=dicom_sort_key,
-        )
-        if not dicom_paths:
-            logging.error("No convertible DICOM files found for patient %s.", patient_id)
-            errors += 1
-            continue
-
+        ]
         try:
-            selected_path = annotation_dicom_path(xml_path, patient_id, dicom_paths)
+            source_path = dicom_path_by_index(
+                patient_id, image_number, dicom_paths
+            )
+            selected_images.add(
+                (source_path, destination_relative.with_suffix(".png"))
+            )
         except ValueError as error:
-            logging.error("Could not select a DICOM for %s: %s", xml_path, error)
-            errors += 1
-            continue
-
-        selected_paths.add(selected_path)
-
-    if errors:
-        logging.error(
-            "Could not process %d annotation selection(s); no PNGs were written.",
-            errors,
-        )
-        return None
-    if not selected_paths:
-        logging.error("No matching annotated images were found.")
-        return None
-    return selected_paths
+            logging.warning("%s", error)
+    return sorted(selected_images)
 
 
 def main():
@@ -265,18 +222,17 @@ def main():
 
     input_dir = args.input_dir.expanduser().resolve()
     output_dir = args.output_dir.expanduser().resolve()
-    annotations_dir = args.annotations_dir.expanduser().resolve()
     if not input_dir.is_dir():
         logging.error("Input folder does not exist or is not a directory: %s", input_dir)
         return 2
     if input_dir == output_dir or input_dir in output_dir.parents:
         logging.error("Output folder must differ from and not be inside the input folder.")
         return 2
-    if args.annotations_only and annotations_dir and not annotations_dir.is_dir():
-        logging.error(
-            "Annotation folder does not exist or is not a directory: %s",
-            annotations_dir,
-        )
+    annotations_csv = args.annotations_csv.expanduser().resolve()
+    try:
+        selected_images = annotated_dicom_paths(annotations_csv, input_dir)
+    except ValueError as error:
+        logging.error("%s", error)
         return 2
     if not math.isfinite(args.window_center):
         logging.error("Window center must be a finite number.")
@@ -285,24 +241,11 @@ def main():
         logging.error("Window width must be a finite number greater than or equal to 1.")
         return 2
 
-    source_paths = sorted(path for path in input_dir.rglob("*") if path.is_file())
     converted = 0
     skipped = 0
-    converted_paths = []
-    selected_paths = None
-    if args.annotations_only:
-        candidate_paths, skipped = annotation_dicom_candidates(input_dir)
-        selected_paths = annotated_dicom_selections(
-            input_dir, candidate_paths, annotations_dir
-        )
-        if selected_paths is None:
-            return 1
-
-    for source_path in source_paths:
-        relative_path = source_path.relative_to(input_dir)
-        destination_base = (output_dir / relative_path).with_suffix(".png")
-        if selected_paths is not None and source_path not in selected_paths:
-            continue
+    converted_paths = set()
+    for source_path, destination_relative in selected_images:
+        destination_base = (output_dir / destination_relative).with_suffix(".png")
         try:
             convert_file(
                 source_path,
@@ -324,7 +267,7 @@ def main():
             skipped += 1
             continue
         converted += 1
-        converted_paths.append(source_path)
+        converted_paths.add(source_path)
 
     if converted == 0:
         logging.error("No selected DICOM images were converted from %s.", input_dir)

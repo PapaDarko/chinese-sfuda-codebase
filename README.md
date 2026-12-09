@@ -11,16 +11,16 @@ The datasets used for this work are from:
 
 - `requirements.txt` — Python dependencies required by the preprocessing utilities.
 - `preprocessing/dicom_tag_extractor.py` — extracts a curated subset of DICOM metadata and writes patient-level JSON aggregates.
-- `preprocessing/dicom_to_png.py` — converts DICOM CT slices/volumes to windowed grayscale PNGs, optionally limited to XML-annotated images.
-- `preprocessing/organize_annotation_xmls.py` — aggregates XML annotations into `data/input/annotations.csv`.
+- `preprocessing/dicom_to_png.py` — converts DICOM CT slices/volumes listed in `data/input/annotations.csv` to windowed grayscale PNGs.
+- `preprocessing/dicom_to_bmp_matches.py` — converts patient DICOMs to HU-scaled BMPs, writes PNGs only for exact matches, and updates annotation class IDs from reference BMP folders.
+- `preprocessing/organize_annotations.py` — updates annotation class labels from `data/input/classes.txt`.
 - `preprocessing/resolution_check.py` — recursively verifies that PNGs under `data/input/png/` are 512 x 512 pixels.
 - `preprocessing/grayscale_check.py` — recursively checks PNGs under `data/input/png/` for grayscale images.
 - `data/dicom_tag_reference.json` — reference list of DICOM tags retained during metadata extraction.
 
 Preprocessing inputs and generated files stay under `data/input/`: patient
-DICOMs belong in `dcm/<patient>/`, XML annotations are stacked in `xml/`,
-converted PNGs are written to `png/`, and patient-level metadata aggregates
-are written to `json/`.
+DICOMs belong in `dcm/<patient>/`, converted PNGs are written to `png/`, and
+patient-level metadata aggregates are written to `json/`.
 
 ## Setup
 
@@ -83,35 +83,18 @@ python preprocessing/dicom_to_png.py \
   --window-center 40 --window-width 400
 ```
 
-By default the script reads recursively from `data/input/dcm/` and writes PNGs
-under `data/input/png/`, preserving the relative folder structure so patient
-data stays grouped. Override the folders with positional arguments:
+By default the script reads from `data/input/dcm/<patient>/` and uses each
+`image` value in `data/input/annotations.csv` as a patient ID and zero-based
+image index. It sorts that patient's DICOM filenames in descending natural
+order and converts only the selected files. For example, `0001/41.png`
+selects the DICOM at position `41` (in this dataset, `_99.DCM`) and writes
+`0001/41.png`. Use `--annotations-csv` to provide a different CSV. Override
+the input and output folders with positional arguments:
 
 ```sh
 python preprocessing/dicom_to_png.py /path/to/dicom-input /path/to/png-output \
   --window-center 40 --window-width 400
 ```
-
-To avoid storing PNGs for unannotated slices, add `--annotations-only`:
-
-```sh
-python preprocessing/dicom_to_png.py \
-  --window-center 40 --window-width 400 --annotations-only
-```
-
-In this mode, the script reads the XML annotations stacked in
-`data/input/xml/`. Pass `--annotations-dir` to use a different annotation
-folder.
-It orders valid DICOMs in each patient folder numerically by filename (the
-first number does not need to be 1), then uses each
-`<patient id>_<helpful number>.xml` filename to select an image. The selected
-one-based DICOM index is the number of valid DICOM files minus the helpful
-number. For example, files `71.dcm` through `140.dcm` give 70 images; with
-helpful number 41, it selects the 29th file, `99.dcm`. Multiple XML files can select multiple
-images. All frames of a selected multiframe DICOM are converted. The selected
-files receive the same HU windowing and 512 x 512 resizing as a full
-conversion. Invalid annotation filenames or out-of-range image selections stop
-the run before any PNGs are written.
 
 The conversion process:
 
@@ -122,6 +105,37 @@ The conversion process:
 - writes one PNG per frame for multiframe grayscale DICOMs
 
 By default, the input files are kept. Pass `--delete-input` to remove successfully converted DICOM files after export; skipped or failed files are left untouched.
+
+## Export DICOMs matching reference BMPs
+
+Convert each patient’s DICOM slices to BMP using the HU range `[-1200, 600]`.
+Only BMPs whose dimensions and decoded RGB pixels exactly match an image under
+`data/input/bmp/` are exported as PNG. The PNG uses window center `-600` and
+width `1500`, preserves the source dimensions, and is written under
+`data/input/png/<patient>/`. BMPs are encoded and compared one frame at a
+time; they are not saved as intermediate files.
+
+The script also updates `class_id` in `data/input/annotations.csv` from the
+class markers in `data/input/classes.txt` (`0` = benign, `1` = acc, `2` =
+scc). Only BMP files listed under one of those markers are used for matching;
+other files under `data/input/bmp/` are ignored. Filenames such as
+`0001_41.bmp` match annotation paths such as `0001/41.png`. Rows without a
+listed BMP filename are left unchanged. Override the CSV and class-list paths
+with `--annotations-csv` and `--classes-file`.
+
+```sh
+python preprocessing/dicom_to_bmp_matches.py
+```
+
+The script defaults to `data/input/dcm/`, `data/input/bmp/`, and
+`data/input/png/`, respectively. These folders are siblings under
+`data/input/`. Supply all three folders as positional
+arguments to use alternate locations:
+
+```sh
+python preprocessing/dicom_to_bmp_matches.py \
+  /path/to/dicom-input /path/to/reference-bmps /path/to/png-output
+```
 
 ## Check PNG resolutions
 
@@ -153,40 +167,43 @@ To check a different folder, pass it as an argument:
 python preprocessing/grayscale_check.py /path/to/png-output
 ```
 
-## Aggregate XML annotations
+## Update annotation class labels
 
-Aggregate XML files stacked in `data/input/xml/` against DICOMs in
-`data/input/dcm/<patient>/` into
-`data/input/annotations.csv`:
-
-```sh
-python preprocessing/organize_annotation_xmls.py
-```
-
-For each
-`<patient id>_<helpful number>.xml`, it uses the same selection logic as
-`dicom_to_png.py`: it filters invalid DICOMs, sorts the remaining files in that
-patient's folder numerically by filename, and selects the file at
-`valid file count - helpful number`. The XML basename is matched against
-`data/input/classes.txt`, which assigns class IDs `0` (background), `1` (acc),
-and `2` (scc). The CSV includes `class_id` and `class_name` along with
-`filename`, `xmin`, `ymin`, `xmax`, and `ymax`. `filename` is the selected DICOM's PNG path
-relative to the PNG output folder, preserving the patient folder; it is not the
-XML's `<filename>` value. For example, if the selected DICOM is
-`data/input/dcm/0001/_99.DCM`, the CSV filename is `0001/_99.png`. XML files with
-multiple objects produce one row per bounding box, and the XML files are left
-unchanged. The CSV is written to the selected input folder and replaces any
-existing `annotations.csv` there. Override the input folder with a positional
-argument:
+Use the standalone class markers in `data/input/classes.txt` to update
+`class_id` and `class_name` in `data/input/annotations.csv`:
 
 ```sh
-python preprocessing/organize_annotation_xmls.py /path/to/dicom-input
+python preprocessing/organize_annotations.py
 ```
 
-If any XML file is malformed or missing bounding-box coordinates, or its
-helpful number cannot select a DICOM, the script reports the error and does not
-write the CSV.
+Each standalone `0`, `1`, or `2` marker applies to the following image filenames
+until the next marker; repeated markers start another section of that class.
+The markers map directly to `class_id` values and names: `0` → `benign`,
+`1` → `acc`, and `2` → `scc`. Image names such as `0001_41.bmp` are matched to
+CSV paths such as `0001/41.png`. Only existing CSV rows are updated; class-list
+images missing from the CSV are not added. CSV rows without a class-list match
+are left with blank class fields and reported. Override the inputs with:
 
-The annotation-selection workflow is already handled by `dicom_to_png.py` via
-`--annotations-only`, so a separate PNG filter is unnecessary when generating
-the selected subset directly from DICOM inputs.
+```sh
+python preprocessing/organize_annotations.py \
+  --classes-file /path/to/classes.txt \
+  --annotations-csv /path/to/annotations.csv
+```
+
+## Normalize annotations to 2D
+
+Normalize an annotation CSV to 2D bounding-box columns and add empty
+`class_name` and `class_id` columns:
+
+```sh
+python preprocessing/norm_annotations.py
+```
+
+By default, this updates `data/input/annotations.csv` in place. To normalize a
+different source and write to a separate output file:
+
+```sh
+python preprocessing/norm_annotations.py \
+  --source-csv /path/to/all_anno_3D.csv \
+  --output-csv /path/to/annotations.csv
+```
