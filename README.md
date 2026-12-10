@@ -12,7 +12,7 @@ The datasets used for this work are from:
 - `requirements.txt` — Python dependencies required by the preprocessing utilities.
 - `preprocessing/dicom_tag_extractor.py` — extracts a curated subset of DICOM metadata and writes patient-level JSON aggregates.
 - `preprocessing/dicom_to_png.py` — converts DICOM CT slices/volumes listed in `data/input/annotations.csv` to windowed grayscale PNGs.
-- `preprocessing/dicom_to_bmp_matches.py` — converts patient DICOMs to HU-scaled BMPs, writes PNGs only for exact matches, and updates annotation class IDs from reference BMP folders.
+- `preprocessing/dicom_to_bmp_matches.py` — converts patient DICOMs to HU-scaled BMPs, writes PNGs only for exact matches, and updates annotation class IDs and names from reference BMP folders.
 - `preprocessing/norm_annotations.py` — normalizes annotation CSV rows to 2D image and bounding-box columns.
 - `preprocessing/resolution_check.py` — recursively verifies 512 x 512 PNG dimensions under `data/input/png/`.
 - `preprocessing/grayscale_check.py` — recursively checks that RGB PNGs under `data/input/png/` have identical channels.
@@ -115,7 +115,7 @@ width `1500`, preserves the source dimensions, and is written under
 `data/input/png/<patient>/`. BMPs are encoded and compared one frame at a
 time; they are not saved as intermediate files.
 
-The script also updates `class_id` in `data/input/annotations.csv` from the
+The script also updates `class_id` and `class_name` in `data/input/annotations.csv` from the
 class markers in `data/input/classes.txt` (`0` = benign, `1` = acc, `2` =
 scc). Only BMP files listed under one of those markers are used for matching;
 other files under `data/input/bmp/` are ignored. Filenames such as
@@ -172,13 +172,12 @@ it as an argument:
 python preprocessing/grayscale_check.py /path/to/png-output
 ```
 
-## Update annotation class IDs
+## Update annotation class IDs and names
 
 `dicom_to_bmp_matches.py` uses the standalone class markers in
-`data/input/classes.txt` to update `class_id` in
-`data/input/annotations.csv`. The marker `0` is benign, `1` is adenocarcinoma
-(acc), and `2` is squamous cell carcinoma (scc). The matching script does not
-change `class_name`.
+`data/input/classes.txt` to update `class_id` and `class_name` in
+`data/input/annotations.csv`. The marker `0` maps to `benign`, `1` maps to
+adenocarcinoma (`acc`), and `2` maps to squamous cell carcinoma (`scc`).
 
 Each standalone `0`, `1`, or `2` marker applies to the following image filenames
 until the next marker; repeated markers start another section of that class.

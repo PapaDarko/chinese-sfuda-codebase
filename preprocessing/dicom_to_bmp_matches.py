@@ -28,6 +28,11 @@ HU_MAX = 600
 PNG_WINDOW_CENTER = -600
 PNG_WINDOW_WIDTH = 1500
 CLASS_IDS = {"0", "1", "2"}
+CLASS_NAMES = {
+    "0": "benign",
+    "1": "acc",
+    "2": "scc",
+}
 
 
 def parse_arguments():
@@ -235,7 +240,9 @@ def update_annotations(annotations_csv, class_assignments):
                 raise ValueError(
                     "CSV must contain 'image' and 'class_id' columns"
                 )
-            fieldnames = reader.fieldnames
+            fieldnames = list(reader.fieldnames)
+            if "class_name" not in fieldnames:
+                fieldnames.append("class_name")
             rows = list(reader)
     except (OSError, UnicodeError, csv.Error) as error:
         raise ValueError(
@@ -251,6 +258,7 @@ def update_annotations(annotations_csv, class_assignments):
         class_id = class_assignments.get(key)
         if class_id is not None:
             row["class_id"] = class_id
+            row["class_name"] = CLASS_NAMES[class_id]
             updated += 1
 
     if not updated:
@@ -316,7 +324,7 @@ def main():
         logging.error("%s", error)
         return 2
     logging.info(
-        "Updated class_id for %d annotation row(s) from %s.",
+        "Updated class_id and class_name for %d annotation row(s) from %s.",
         updated_annotations,
         classes_file,
     )
