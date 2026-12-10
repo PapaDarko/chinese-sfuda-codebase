@@ -20,7 +20,15 @@ from pydicom.errors import InvalidDicomError
 if __package__:
     from .dicom_to_png import read_frames, window_hu
 else:
-    from dicom_to_png import read_frames, window_hu
+    try:
+        from dicom_to_png import read_frames, window_hu
+    except ModuleNotFoundError as error:
+        if error.name != "dicom_to_png":
+            raise
+        project_root = Path(__file__).resolve().parents[1]
+        if str(project_root) not in sys.path:
+            sys.path.insert(0, str(project_root))
+        from preprocessing.dicom_to_png import read_frames, window_hu
 
 
 HU_MIN = -1200
