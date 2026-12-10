@@ -115,13 +115,11 @@ width `1500`, preserves the source dimensions, and is written under
 `data/input/png/<patient>/`. BMPs are encoded and compared one frame at a
 time; they are not saved as intermediate files.
 
-The script also updates `class_id` and `class_name` in `data/input/annotations.csv` from the
-class markers in `data/input/classes.txt` (`0` = benign, `1` = acc, `2` =
-scc). Only BMP files listed under one of those markers are used for matching;
-other files under `data/input/bmp/` are ignored. Filenames such as
-`0001_41.bmp` match annotation paths such as `0001/41.png`. Rows without a
-listed BMP filename are left unchanged. Override the CSV and class-list paths
-with `--annotations-csv` and `--classes-file`.
+The script also updates `class_id` and `class_name` in `data/input/annotations.csv`
+from the BMP subfolders: `0` = benign, `1` = acc, and `2` = scc. Filenames such
+as `0001_41.bmp` match annotation paths such as `0001/41.png`. Rows without a
+BMP filename under one of these folders are left unchanged. Override the CSV
+path with `--annotations-csv`.
 
 ```sh
 python preprocessing/dicom_to_bmp_matches.py
@@ -174,22 +172,17 @@ python preprocessing/grayscale_check.py /path/to/png-output
 
 ## Update annotation class IDs and names
 
-`dicom_to_bmp_matches.py` uses the standalone class markers in
-`data/input/classes.txt` to update `class_id` and `class_name` in
-`data/input/annotations.csv`. The marker `0` maps to `benign`, `1` maps to
-adenocarcinoma (`acc`), and `2` maps to squamous cell carcinoma (`scc`).
-
-Each standalone `0`, `1`, or `2` marker applies to the following image filenames
-until the next marker; repeated markers start another section of that class.
-Image names such as `0001_41.bmp` are matched to CSV paths such as
-`0001/41.png`. Only existing CSV rows are updated; class-list images missing
-from the CSV are not added. Override the inputs with:
+`dicom_to_bmp_matches.py` reads the class folders under `data/input/bmp/` to
+update `class_id` and `class_name` in `data/input/annotations.csv`. Folder `0`
+maps to `benign`, folder `1` maps to adenocarcinoma (`acc`), and folder `2`
+maps to squamous cell carcinoma (`scc`). Image names such as `0001_41.bmp` are
+matched to CSV paths such as `0001/41.png`. Only existing CSV rows are updated;
+BMP filenames missing from the CSV are not added. Override the inputs with:
 
 ```sh
 python preprocessing/dicom_to_bmp_matches.py \
   /path/to/dicom-input /path/to/reference-bmps /path/to/png-output \
-  --annotations-csv /path/to/annotations.csv \
-  --classes-file /path/to/classes.txt
+  --annotations-csv /path/to/annotations.csv
 ```
 
 ## Normalize annotations to 2D

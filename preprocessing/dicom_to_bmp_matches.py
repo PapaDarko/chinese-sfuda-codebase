@@ -50,7 +50,7 @@ def parse_arguments():
         description=(
             "Convert each patient's DICOM slices to HU-scaled BMPs in memory, "
             "then save windowed PNGs for exact BMP matches and update annotation "
-            "class IDs from classes.txt."
+            "class IDs from the BMP 0, 1, and 2 folders."
         )
     )
     parser.add_argument(
@@ -79,12 +79,6 @@ def parse_arguments():
         type=Path,
         default=input_dir / "annotations.csv",
         help="Annotation CSV to update (default: data/input/annotations.csv)",
-    )
-    parser.add_argument(
-        "--classes-file",
-        type=Path,
-        default=input_dir / "classes.txt",
-        help="Class assignments (default: data/input/classes.txt)",
     )
     return parser.parse_args()
 
@@ -118,44 +112,34 @@ def annotation_image_key(value, source):
     )
 
 
-def load_class_assignments(classes_file):
-    try:
-        lines = classes_file.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeError) as error:
-        raise ValueError(
-            f"Could not read class list {classes_file}: {error}"
-        ) from error
-
+def load_bmp_class_assignments(bmp_dir):
     assignments = {}
-    class_id = None
-    for line_number, line in enumerate(lines, start=1):
-        value = line.strip()
-        if value in CLASS_IDS:
-            class_id = value
+    for class_id in sorted(CLASS_IDS):
+        class_dir = bmp_dir / class_id
+        if not class_dir.is_dir():
             continue
-        if value.isdecimal():
-            raise ValueError(
-                f"Unsupported class marker {value!r} on line {line_number} "
-                f"of {classes_file}; expected 0, 1, or 2"
-            )
-        if Path(value).suffix.casefold() != ".bmp":
-            continue
-        if class_id is None:
-            raise ValueError(
-                f"BMP listed before a class ID on line {line_number} "
-                f"of {classes_file}"
-            )
-
-        key = annotation_image_key(value, f"line {line_number} of {classes_file}")
-        previous_class_id = assignments.get(key)
-        if previous_class_id is not None and previous_class_id != class_id:
-            raise ValueError(
-                f"Conflicting class assignments for {value} in {classes_file}"
-            )
-        assignments[key] = class_id
+        bmp_paths = sorted(
+            path
+            for path in class_dir.rglob("*")
+            if path.is_file() and path.suffix.casefold() == ".bmp"
+        )
+        for path in bmp_paths:
+            try:
+                key = annotation_image_key(path.name, str(path))
+            except ValueError:
+                continue
+            previous_class_id = assignments.get(key)
+            if previous_class_id is not None and previous_class_id != class_id:
+                raise ValueError(
+                    f"Conflicting class assignments for {path.name}: "
+                    f"class {previous_class_id} and class {class_id}"
+                )
+            assignments[key] = class_id
 
     if not assignments:
-        raise ValueError(f"No BMP image assignments found in {classes_file}")
+        raise ValueError(
+            f"No BMP filenames found in class folders 0, 1, or 2 under {bmp_dir}"
+        )
     return assignments
 
 
@@ -297,7 +281,7 @@ def update_annotations(annotations_csv, class_assignments):
 
 
 def png_destination(output_dir, patient_id, source_path, frame_index, frame_count):
-    stem = source_path.stem
+    stem = source_path.stem.lstrip("_")
     if frame_count > 1:
         stem = f"{stem}_{frame_index + 1:04d}"
     return output_dir / patient_id / f"{stem}.png"
@@ -311,7 +295,6 @@ def main():
     bmp_dir = args.bmp_dir.expanduser().resolve()
     png_dir = args.png_dir.expanduser().resolve()
     annotations_csv = args.annotations_csv.expanduser().resolve()
-    classes_file = args.classes_file.expanduser().resolve()
     if not dicom_dir.is_dir():
         logging.error("DICOM folder does not exist or is not a directory: %s", dicom_dir)
         return 2
@@ -323,7 +306,7 @@ def main():
         return 2
 
     try:
-        class_assignments = load_class_assignments(classes_file)
+        class_assignments = load_bmp_class_assignments(bmp_dir)
         references = index_reference_bmps(bmp_dir, class_assignments)
         updated_annotations = update_annotations(
             annotations_csv, class_assignments
@@ -332,12 +315,15 @@ def main():
         logging.error("%s", error)
         return 2
     logging.info(
-        "Updated class_id and class_name for %d annotation row(s) from %s.",
+        "Updated class_id and class_name for %d annotation row(s) from BMP folders.",
         updated_annotations,
-        classes_file,
     )
 
-    patient_dirs = sorted(path for path in dicom_dir.iterdir() if path.is_dir())
+    patient_dirs = sorted(
+        path
+        for path in dicom_dir.iterdir()
+        if path.is_dir() and re.fullmatch(r"\d{4}", path.name)
+    )
     dicom_count = 0
     matched_count = 0
     failed_count = 0
