@@ -31,8 +31,8 @@ else:
         from preprocessing.dicom_to_png import read_frames, window_hu
 
 
-HU_MIN = -1200
-HU_MAX = 600
+BMP_WINDOW_CENTER = -300
+BMP_WINDOW_WIDTH = 1800
 PNG_WINDOW_CENTER = -600
 PNG_WINDOW_WIDTH = 1500
 CLASS_IDS = {"0", "1", "2"}
@@ -195,9 +195,11 @@ def index_reference_bmps(bmp_dir, class_assignments):
 
 
 def hu_to_bmp(hu_pixels, photometric):
-    clipped = np.clip(hu_pixels, HU_MIN, HU_MAX)
-    pixels = np.rint((clipped - HU_MIN) * (255.0 / (HU_MAX - HU_MIN)))
-    pixels = pixels.astype(np.uint8)
+    pixels = window_hu(
+        hu_pixels,
+        BMP_WINDOW_CENTER,
+        BMP_WINDOW_WIDTH,
+    )
     if photometric == "MONOCHROME1":
         pixels = 255 - pixels
 

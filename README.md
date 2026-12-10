@@ -110,8 +110,9 @@ By default, the input files are kept. Pass `--delete-input` to remove successful
 
 Convert each patient’s DICOM slices to BMP using the HU range `[-1200, 600]`.
 Only BMPs whose dimensions and decoded RGB pixels exactly match an image under
-`data/input/bmp/` are exported as PNG. The PNG uses window center `-600` and
-width `1500`, preserves the source dimensions, and is written under
+`data/input/bmp/` are exported as PNG. BMP matching uses window level `-300` and
+width `1800` (range `[-1200, 600]`). PNG export uses a separate window with
+level `-600` and width `1500`, preserves the source dimensions, and is written under
 `data/input/png/<patient>/`. BMPs are encoded and compared one frame at a
 time; they are not saved as intermediate files.
 
