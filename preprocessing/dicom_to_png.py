@@ -33,7 +33,7 @@ def parse_arguments():
     parser = argparse.ArgumentParser(
         description=(
             "Convert DICOM CT images to PNG using the supplied HU window center "
-            "and width. Only images listed in annotations.csv are converted."
+            "and width. Only ACC images (class_id=1) in annotations.csv are converted."
         )
     )
     parser.add_argument(
@@ -54,7 +54,7 @@ def parse_arguments():
         "--annotations-csv",
         type=Path,
         default=project_dir / "data" / "input" / "annotations.csv",
-        help="CSV file with image filenames to convert (default: data/input/annotations.csv)",
+        help="CSV with ACC images (class_id=1) to convert (default: data/input/annotations.csv)",
     )
     parser.add_argument(
         "--window-center",
@@ -155,12 +155,19 @@ def annotated_dicom_paths(annotations_csv, input_dir):
     try:
         with annotations_csv.open(newline="", encoding="utf-8") as csv_file:
             reader = csv.DictReader(csv_file)
-            if not reader.fieldnames or "image" not in reader.fieldnames:
+            if (
+                not reader.fieldnames
+                or "image" not in reader.fieldnames
+                or "class_id" not in reader.fieldnames
+            ):
                 raise ValueError(
-                    f"CSV file must contain an 'image' column: {annotations_csv}"
+                    f"CSV file must contain 'image' and 'class_id' columns: "
+                    f"{annotations_csv}"
                 )
             selections = set()
             for row in reader:
+                if (row.get("class_id") or "").strip() != "1":
+                    continue
                 image = row.get("image", "").strip()
                 if image:
                     image_path = Path(image.replace("\\", "/"))
@@ -186,7 +193,7 @@ def annotated_dicom_paths(annotations_csv, input_dir):
 
     if not selections:
         raise ValueError(
-            f"No image filenames found in annotations CSV {annotations_csv}"
+            f"No class_id=1 image filenames found in annotations CSV {annotations_csv}"
         )
 
     selected_images = set()
