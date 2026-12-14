@@ -12,7 +12,7 @@ The datasets used for this work are from:
 - `requirements.txt` — Python dependencies required by the preprocessing utilities.
 - `preprocessing/dicom_tag_extractor.py` — extracts a curated subset of DICOM metadata and writes patient-level JSON aggregates.
 - `preprocessing/dicom_to_png.py` — converts ACC (`class_id=1`) DICOM slices/volumes listed in `data/input/annotations.csv` to windowed grayscale PNGs.
-- `preprocessing/norm_annotations.py` — filters annotations to ACC files listed under class `1` and normalizes rows to 2D image and bounding-box columns.
+- `preprocessing/norm_annotations.py` — filters annotations to filenames listed in `classes.txt`, normalizes rows to 2D image and bounding-box columns, and labels retained rows as ACC.
 - `preprocessing/resolution_check.py` — recursively verifies 512 x 512 PNG dimensions under `data/input/png/`.
 - `preprocessing/grayscale_check.py` — recursively checks that RGB PNGs under `data/input/png/` have identical channels.
 - `data/dicom_tag_reference.json` — reference list of DICOM tags retained during metadata extraction.
@@ -84,8 +84,7 @@ python preprocessing/dicom_to_png.py \
 
 By default the script reads from `data/input/dcm/<patient>/` and uses each
 `image` value with `class_id=1` in `data/input/annotations.csv` as a patient ID
-and zero-based image index. Rows for other classes or without a class ID of `1`
-are ignored. It sorts that patient's DICOM filenames in descending natural
+and zero-based image index. It sorts that patient's DICOM filenames in descending natural
 order and converts only the selected files. For example, `0001/41.png`
 selects the DICOM at position `41` (in this dataset, `_99.DCM`) and writes
 `0001/41.png`. The CSV must contain `image` and `class_id` columns. Use
@@ -140,11 +139,11 @@ a different folder, pass it as an argument:
 python preprocessing/grayscale_check.py /path/to/png-output
 ```
 
-## Normalize ACC annotations to 2D
+## Normalize listed annotations to 2D
 
-Keep only ACC (`class_id=1`) rows whose image is listed under class `1` in
-`data/input/classes.txt`. Normalize those rows to 2D bounding-box columns while
-preserving their `class_name` and `class_id` values:
+Keep only rows whose filename appears on any line in `data/input/classes.txt`.
+Normalize those rows to 2D bounding-box columns and label every retained row
+as `class_name=acc` and `class_id=1`:
 
 ```sh
 python preprocessing/norm_annotations.py
@@ -158,5 +157,7 @@ python preprocessing/norm_annotations.py \
   --source-csv /path/to/all_anno_3D.csv \
   --output-csv /path/to/annotations.csv
 ```
+
+Use `--classes-file` to provide a different filename list.
 
 Use `--classes-file` to select a different class list.

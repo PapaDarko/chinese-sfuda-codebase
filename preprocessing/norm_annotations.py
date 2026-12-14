@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Normalize ACC annotations to the 2D training format."""
+"""Normalize annotations selected by filenames in classes.txt."""
 
 import argparse
 import csv
@@ -25,7 +25,7 @@ FIELD_NAMES = [
 def parse_arguments():
     project_dir = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(
-        description="Normalize ACC annotation rows to the 2D format."
+        description="Normalize annotation rows selected by classes.txt."
     )
     parser.add_argument(
         "--source-csv",
@@ -43,7 +43,7 @@ def parse_arguments():
         "--classes-file",
         type=Path,
         default=project_dir / "data" / "input" / "classes.txt",
-        help="Class list used to keep ACC images (default: data/input/classes.txt)",
+        help="Filename list used to select images (default: data/input/classes.txt)",
     )
     return parser.parse_args()
 
@@ -93,25 +93,23 @@ def normalize_row(row, line_number, fieldnames):
     }
 
 
-def load_acc_images(classes_file):
+def load_listed_images(classes_file):
     images = set()
-    current_class = None
     try:
         with classes_file.open(encoding="utf-8-sig") as file:
             for line in file:
                 value = line.strip()
-                if value in {"0", "1", "2"}:
-                    current_class = value
-                    continue
-                if current_class != "1":
-                    continue
-                match = re.fullmatch(r"(\d{4})_+(\d+)\.bmp", value, re.IGNORECASE)
+                match = re.fullmatch(
+                    r"(\d{4})_+(\d+)\.(?:bmp|png)",
+                    value,
+                    re.IGNORECASE,
+                )
                 if match:
                     images.add(f"{match.group(1)}_{match.group(2)}")
     except (OSError, UnicodeError) as error:
         raise ValueError(f"Could not read classes file {classes_file}: {error}") from error
     if not images:
-        raise ValueError(f"No class 1 BMP filenames found in {classes_file}")
+        raise ValueError(f"No BMP or PNG filenames found in {classes_file}")
     return images
 
 
@@ -123,12 +121,8 @@ def image_class_stem(value):
     return ""
 
 
-def is_acc_annotation(row):
-    return (row.get("class_id") or "").strip() == "1"
-
-
 def normalize_annotations(source_csv, output_csv, classes_file):
-    acc_images = load_acc_images(classes_file)
+    listed_images = load_listed_images(classes_file)
     try:
         with source_csv.open(newline="", encoding="utf-8-sig") as csv_file:
             reader = csv.DictReader(csv_file)
@@ -137,12 +131,14 @@ def normalize_annotations(source_csv, output_csv, classes_file):
             fieldnames = set(reader.fieldnames)
             if "image" not in fieldnames:
                 raise ValueError("Source CSV must contain an 'image' column")
-            rows = [
-                normalize_row(row, line_number, fieldnames)
-                for line_number, row in enumerate(reader, start=2)
-                if is_acc_annotation(row)
-                and image_class_stem(row.get("image", "")) in acc_images
-            ]
+            rows = []
+            for line_number, row in enumerate(reader, start=2):
+                if image_class_stem(row.get("image", "")) not in listed_images:
+                    continue
+                normalized = normalize_row(row, line_number, fieldnames)
+                normalized["class_name"] = "acc"
+                normalized["class_id"] = "1"
+                rows.append(normalized)
     except (OSError, UnicodeError, csv.Error) as error:
         raise ValueError(f"Could not read source CSV {source_csv}: {error}") from error
 
