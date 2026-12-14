@@ -25,7 +25,7 @@ FIELD_NAMES = [
 def parse_arguments():
     project_dir = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(
-        description="Normalize annotation rows selected by classes.txt."
+        description="Normalize annotation rows selected by detection.txt."
     )
     parser.add_argument(
         "--source-csv",
@@ -42,8 +42,8 @@ def parse_arguments():
     parser.add_argument(
         "--classes-file",
         type=Path,
-        default=project_dir / "data" / "input" / "classes.txt",
-        help="Filename list used to select images (default: data/input/classes.txt)",
+        default=project_dir / "data" / "input" / "detection.txt",
+        help="Filename list used to select images (default: data/input/detection.txt)",
     )
     return parser.parse_args()
 

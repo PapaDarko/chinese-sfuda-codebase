@@ -12,7 +12,7 @@ The datasets used for this work are from:
 - `requirements.txt` — Python dependencies required by the preprocessing utilities.
 - `preprocessing/dicom_tag_extractor.py` — extracts a curated subset of DICOM metadata and writes patient-level JSON aggregates.
 - `preprocessing/dicom_to_png.py` — converts ACC (`class_id=1`) DICOM slices/volumes listed in `data/input/annotations.csv` to windowed grayscale PNGs.
-- `preprocessing/norm_annotations.py` — filters annotations to filenames listed in `classes.txt`, normalizes rows to 2D image and bounding-box columns, and labels retained rows as ACC.
+- `preprocessing/norm_annotations.py` — filters annotations to filenames listed in `detection.txt`, normalizes rows to 2D image and bounding-box columns, and labels retained rows as ACC.
 - `preprocessing/resolution_check.py` — recursively verifies 512 x 512 PNG dimensions under `data/input/png/`.
 - `preprocessing/grayscale_check.py` — recursively checks that RGB PNGs under `data/input/png/` have identical channels.
 - `data/dicom_tag_reference.json` — reference list of DICOM tags retained during metadata extraction.
@@ -143,7 +143,7 @@ python preprocessing/grayscale_check.py /path/to/png-output
 
 ## Normalize listed annotations to 2D
 
-Keep only rows whose filename appears on any line in `data/input/classes.txt`.
+Keep only rows whose filename appears on any line in `data/input/detection.txt`.
 Normalize those rows to 2D bounding-box columns and label every retained row
 as `class_name=acc` and `class_id=1`:
 
