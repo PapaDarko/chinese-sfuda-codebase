@@ -7,7 +7,7 @@ data/output/
 !data/input/detection.txt
 
 # Keep CSV for ACC detection
-!data/input/detection.txt
+!data/input/annotations.csv
 
 # <---- .gitignore template ---->
 # Byte-compiled / optimized / DLL files
