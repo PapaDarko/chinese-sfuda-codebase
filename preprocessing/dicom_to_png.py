@@ -102,24 +102,23 @@ def read_frames(source_path):
     return frames, photometric
 
 
-def frame_destinations(destination_base, frame_count):
-    if frame_count == 1:
-        return [destination_base]
-    return [
-        destination_base.with_name(f"{destination_base.stem}_{index + 1:04d}.png")
-        for index in range(frame_count)
-    ]
+def png_destination(output_dir, patient_id, source_path, frame_index, frame_count):
+    stem = source_path.stem.lstrip("_")
+    if frame_count > 1:
+        stem = f"{stem}_{frame_index + 1:04d}"
+    return output_dir / patient_id / f"{stem}.png"
 
 
-def convert_file(source_path, destination_base, center, width):
+def convert_file(source_path, output_dir, patient_id, center, width):
     frames, photometric = read_frames(source_path)
-    destinations = frame_destinations(destination_base, len(frames))
 
     for frame_index, frame in enumerate(frames):
         image = window_hu(frame, center, width)
         if photometric == "MONOCHROME1":
             image = 255 - image
-        destination = destinations[frame_index]
+        destination = png_destination(
+            output_dir, patient_id, source_path, frame_index, len(frames)
+        )
         destination.parent.mkdir(parents=True, exist_ok=True)
         png = Image.fromarray(image).convert("RGB").resize(
             OUTPUT_SIZE, Image.Resampling.BILINEAR
@@ -252,11 +251,11 @@ def main():
     skipped = 0
     converted_paths = set()
     for source_path, destination_relative in selected_images:
-        destination_base = (output_dir / destination_relative).with_suffix(".png")
         try:
             convert_file(
                 source_path,
-                destination_base,
+                output_dir,
+                destination_relative.parts[0],
                 args.window_center,
                 args.window_width,
             )

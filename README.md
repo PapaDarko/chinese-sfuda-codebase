@@ -87,7 +87,9 @@ By default the script reads from `data/input/dcm/<patient>/` and uses each
 and zero-based image index. It sorts that patient's DICOM filenames in descending natural
 order and converts only the selected files. For example, `0001/41.png`
 selects the DICOM at position `41` (in this dataset, `_99.DCM`) and writes
-`0001/41.png`. The CSV must contain `image` and `class_id` columns. Use
+`0001/99.png`. PNG names come from the selected DICOM filename, with a leading
+underscore removed. Multiframe files receive a four-digit frame suffix. The
+CSV must contain `image` and `class_id` columns. Use
 `--annotations-csv` to provide a different CSV. Override the input and output
 folders with positional arguments:
 
