@@ -3,8 +3,11 @@
 data/input/*
 data/output/
 
-# Keep class mappings
-!data/input/classes.txt
+# Keep ACC classification list of files
+!data/input/detection.txt
+
+# Keep CSV for ACC detection
+!data/input/detection.txt
 
 # <---- .gitignore template ---->
 # Byte-compiled / optimized / DLL files
