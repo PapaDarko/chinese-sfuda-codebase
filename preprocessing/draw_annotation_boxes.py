@@ -14,6 +14,7 @@ from PIL import Image, ImageColor, ImageDraw
 if __package__:
     from .annotation_paths import annotation_png_reference
 else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     from annotation_paths import annotation_png_reference
 
 

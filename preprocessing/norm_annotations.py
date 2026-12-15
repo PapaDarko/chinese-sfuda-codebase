@@ -12,6 +12,7 @@ from pathlib import Path
 if __package__:
     from .annotation_paths import normalize_image
 else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     from annotation_paths import normalize_image
 
 
