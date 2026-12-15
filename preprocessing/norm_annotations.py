@@ -9,6 +9,11 @@ import tempfile
 import re
 from pathlib import Path
 
+if __package__:
+    from .annotation_paths import normalize_image
+else:
+    from annotation_paths import normalize_image
+
 
 FIELD_NAMES = [
     "id",
@@ -46,15 +51,6 @@ def parse_arguments():
         help="Filename list used to select images (default: data/input/detection.txt)",
     )
     return parser.parse_args()
-
-
-def normalize_image(value):
-    image = value.strip().replace("\\", "/")
-    filename = Path(image).name
-    match = re.fullmatch(r"(\d{4})_(.+)\.(?:bmp|png)", filename, re.IGNORECASE)
-    if match:
-        image = f"{match.group(1)}/{match.group(2)}.png"
-    return image
 
 
 def normalize_row(row, line_number, fieldnames):

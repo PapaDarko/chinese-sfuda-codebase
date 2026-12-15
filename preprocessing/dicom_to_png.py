@@ -15,6 +15,11 @@ from pydicom.errors import InvalidDicomError
 from pydicom.pixels import apply_modality_lut
 from PIL import Image
 
+if __package__:
+    from .annotation_paths import annotation_png_reference
+else:
+    from annotation_paths import annotation_png_reference
+
 
 OUTPUT_SIZE = (512, 512) # I will use this size for the output PNG images
 
@@ -33,7 +38,7 @@ def parse_arguments():
     parser = argparse.ArgumentParser(
         description=(
             "Convert DICOM CT images to PNG using the supplied HU window center "
-            "and width. Only ACC images (class_id=1) in annotations.csv are converted."
+            "and width. Images are selected from annotations.csv."
         )
     )
     parser.add_argument(
@@ -54,7 +59,7 @@ def parse_arguments():
         "--annotations-csv",
         type=Path,
         default=project_dir / "data" / "input" / "annotations.csv",
-        help="CSV with ACC images (class_id=1) to convert (default: data/input/annotations.csv)",
+        help="CSV with image paths to convert (class_id=1 rows when that column exists)",
     )
     parser.add_argument(
         "--window-center",
@@ -102,23 +107,29 @@ def read_frames(source_path):
     return frames, photometric
 
 
-def png_destination(output_dir, patient_id, source_path, frame_index, frame_count):
-    stem = source_path.stem.lstrip("_")
-    if frame_count > 1:
-        stem = f"{stem}_{frame_index + 1:04d}"
-    return output_dir / patient_id / f"{stem}.png"
+def frame_destinations(destination_base, frame_count):
+    if frame_count == 1:
+        return [destination_base]
+    return [
+        destination_base,
+        *(
+            destination_base.with_name(
+                f"{destination_base.stem}_{frame_index + 1:04d}.png"
+            )
+            for frame_index in range(1, frame_count)
+        ),
+    ]
 
 
-def convert_file(source_path, output_dir, patient_id, center, width):
+def convert_file(source_path, destination_base, center, width):
     frames, photometric = read_frames(source_path)
+    destinations = frame_destinations(destination_base, len(frames))
 
     for frame_index, frame in enumerate(frames):
         image = window_hu(frame, center, width)
         if photometric == "MONOCHROME1":
             image = 255 - image
-        destination = png_destination(
-            output_dir, patient_id, source_path, frame_index, len(frames)
-        )
+        destination = destinations[frame_index]
         destination.parent.mkdir(parents=True, exist_ok=True)
         png = Image.fromarray(image).convert("RGB").resize(
             OUTPUT_SIZE, Image.Resampling.BILINEAR
@@ -152,39 +163,28 @@ def dicom_path_by_index(patient_id, image_number, dicom_paths):
 
 def annotated_dicom_paths(annotations_csv, input_dir):
     try:
-        with annotations_csv.open(newline="", encoding="utf-8") as csv_file:
+        with annotations_csv.open(newline="", encoding="utf-8-sig") as csv_file:
             reader = csv.DictReader(csv_file)
             if (
                 not reader.fieldnames
                 or "image" not in reader.fieldnames
-                or "class_id" not in reader.fieldnames
             ):
                 raise ValueError(
-                    f"CSV file must contain 'image' and 'class_id' columns: "
-                    f"{annotations_csv}"
+                    f"CSV file must contain an 'image' column: {annotations_csv}"
                 )
             selections = set()
             for row in reader:
-                if (row.get("class_id") or "").strip() != "1":
+                if (
+                    "class_id" in reader.fieldnames
+                    and (row.get("class_id") or "").strip() != "1"
+                ):
                     continue
                 image = row.get("image", "").strip()
                 if image:
-                    image_path = Path(image.replace("\\", "/"))
-                    if (
-                        image_path.is_absolute()
-                        or len(image_path.parts) != 2
-                        or ".." in image_path.parts
-                    ):
-                        raise ValueError(
-                            f"image value must use <patient>/<image number>.png format: {image}"
-                        )
-                    patient_id = image_path.parts[0]
-                    match = re.fullmatch(r"_?(\d+)", image_path.stem)
-                    if match is None:
-                        raise ValueError(f"image number must be numeric: {image}")
-                    selections.add(
-                        (patient_id, int(match.group(1)), image_path)
+                    patient_id, image_number, destination_relative = (
+                        annotation_png_reference(image)
                     )
+                    selections.add((patient_id, image_number, destination_relative))
     except (OSError, UnicodeError, csv.Error) as error:
         raise ValueError(
             f"Could not read annotations CSV {annotations_csv}: {error}"
@@ -192,7 +192,7 @@ def annotated_dicom_paths(annotations_csv, input_dir):
 
     if not selections:
         raise ValueError(
-            f"No class_id=1 image filenames found in annotations CSV {annotations_csv}"
+            f"No eligible image filenames found in annotations CSV {annotations_csv}"
         )
 
     selected_images = set()
@@ -251,11 +251,11 @@ def main():
     skipped = 0
     converted_paths = set()
     for source_path, destination_relative in selected_images:
+        destination_base = output_dir / destination_relative
         try:
             convert_file(
                 source_path,
-                output_dir,
-                destination_relative.parts[0],
+                destination_base,
                 args.window_center,
                 args.window_width,
             )

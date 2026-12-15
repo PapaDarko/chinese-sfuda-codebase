@@ -11,15 +11,18 @@ The datasets used for this work are from:
 
 - `requirements.txt` — Python dependencies required by the preprocessing utilities.
 - `preprocessing/dicom_tag_extractor.py` — extracts a curated subset of DICOM metadata and writes patient-level JSON aggregates.
-- `preprocessing/dicom_to_png.py` — converts ACC (`class_id=1`) DICOM slices/volumes listed in `data/input/annotations.csv` to windowed grayscale PNGs.
+- `preprocessing/dicom_to_png.py` — converts annotation-listed DICOM slices/volumes to windowed grayscale PNGs (`class_id=1` when that column exists).
+- `preprocessing/annotation_paths.py` — shared helpers for normalizing annotation image paths.
+- `preprocessing/draw_annotation_boxes.py` — draws CSV bounding boxes on converted PNGs, with configurable outline/fill styles.
 - `preprocessing/norm_annotations.py` — filters annotations to filenames listed in `detection.txt`, normalizes rows to 2D image and bounding-box columns, and labels retained rows as ACC.
 - `preprocessing/resolution_check.py` — recursively verifies 512 x 512 PNG dimensions under `data/input/png/`.
 - `preprocessing/grayscale_check.py` — recursively checks that RGB PNGs under `data/input/png/` have identical channels.
 - `data/dicom_tag_reference.json` — reference list of DICOM tags retained during metadata extraction.
 
-Preprocessing inputs and generated files stay under `data/input/`: patient
+By default, preprocessing inputs and generated files use `data/input/`: patient
 DICOMs belong in `dcm/<patient>/`, converted PNGs are written to `png/`, and
-patient-level metadata aggregates are written to `json/`.
+patient-level metadata aggregates are written to `json/`. Scripts with
+directory arguments can use alternate locations.
 
 ## Setup
 
@@ -86,10 +89,12 @@ By default the script reads from `data/input/dcm/<patient>/` and uses each
 `image` value with `class_id=1` in `data/input/annotations.csv` as a patient ID
 and zero-based image index. It sorts that patient's DICOM filenames in descending natural
 order and converts only the selected files. For example, `0001/41.png`
-selects the DICOM at position `41` (in this dataset, `_99.DCM`) and writes
-`0001/99.png`. PNG names come from the selected DICOM filename, with a leading
-underscore removed. Multiframe files receive a four-digit frame suffix. The
-CSV must contain `image` and `class_id` columns. Use
+selects the DICOM at position `41` in patient `0001`'s sorted files and writes
+`0001/41.png`, matching the annotation path. Legacy image values such as
+`0001_41.bmp` are normalized to `0001/41.png`. When the CSV contains a
+`class_id` column, only rows with `class_id=1` are converted; otherwise every
+listed image is eligible. Multiframe files use the annotation path for the
+first frame and add four-digit suffixes for additional frames. Use
 `--annotations-csv` to provide a different CSV. Override the input and output
 folders with positional arguments:
 
@@ -98,15 +103,37 @@ python preprocessing/dicom_to_png.py /path/to/dicom-input /path/to/png-output \
   --window-center 40 --window-width 400
 ```
 
-The conversion process:
+For each selected DICOM file, the conversion process:
 
-- reads each DICOM file
+- reads the selected DICOM file
 - applies the modality LUT or rescale slope/intercept when available
 - applies the requested HU window
 - resizes all output images to 512 x 512 pixels
 - writes one PNG per frame for multiframe grayscale DICOMs
 
 By default, the input files are kept. Pass `--delete-input` to remove successfully converted DICOM files after export; skipped or failed files are left untouched.
+
+## Draw annotation bounding boxes
+
+Draw boxes from `annotations.csv` over the matching converted PNGs. By default,
+the original images stay unchanged and annotated copies are written under
+`data/input/png_boxes/`:
+
+```sh
+python preprocessing/draw_annotation_boxes.py
+```
+
+The script accepts both `x_min`, `y_min`, `x_max`, `y_max` and normalized
+`xmin`, `ymin`, `xmax`, `ymax` columns. Use `--style filled` for translucent
+filled boxes; customize the color, outline width, and fill opacity as needed:
+
+```sh
+python preprocessing/draw_annotation_boxes.py \
+  --style filled --color "#00ff00" --width 3 --fill-opacity 80
+```
+
+Pass input and output directories positionally, or use `--annotations-csv` to
+select another annotation file.
 
 ## Check PNG resolutions
 
@@ -161,5 +188,3 @@ python preprocessing/norm_annotations.py \
 ```
 
 Use `--classes-file` to provide a different filename list.
-
-Use `--classes-file` to select a different class list.
