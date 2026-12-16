@@ -152,6 +152,15 @@ def dicom_sort_key(path):
 
 
 def dicom_path_by_index(patient_id, image_number, dicom_paths):
+    exact_matches = [
+        path
+        for path in dicom_paths
+        if re.fullmatch(r"_?(\d+)", path.stem)
+        and int(re.fullmatch(r"_?(\d+)", path.stem).group(1)) == image_number
+    ]
+    if exact_matches:
+        return sorted(exact_matches, key=dicom_sort_key, reverse=True)[0]
+
     ordered_paths = sorted(dicom_paths, key=dicom_sort_key, reverse=True)
     if not 0 <= image_number < len(ordered_paths):
         raise ValueError(

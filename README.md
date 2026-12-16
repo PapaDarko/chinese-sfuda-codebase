@@ -14,7 +14,7 @@ The datasets used for this work are from:
 - `preprocessing/dicom_to_png.py` — converts annotation-listed DICOM slices/volumes to windowed grayscale PNGs (`class_id=1` when that column exists).
 - `preprocessing/annotation_paths.py` — shared helpers for normalizing annotation image paths.
 - `preprocessing/draw_annotation_boxes.py` — draws CSV bounding boxes on converted PNGs, with configurable outline/fill styles.
-- `preprocessing/norm_annotations.py` — filters annotations to filenames listed in `detection.txt`, normalizes rows to 2D image and bounding-box columns, and labels retained rows as ACC.
+- `preprocessing/norm_annotations.py` — combines `classes.txt` and `all_anno_3D.csv`, normalizes matching rows to 2D image and bounding-box columns, and labels retained rows as ACC.
 - `preprocessing/resolution_check.py` — recursively verifies 512 x 512 PNG dimensions under `data/input/png/`.
 - `preprocessing/grayscale_check.py` — recursively checks that RGB PNGs under `data/input/png/` have identical channels.
 - `data/dicom_tag_reference.json` — reference list of DICOM tags retained during metadata extraction.
@@ -23,6 +23,16 @@ By default, preprocessing inputs and generated files use `data/input/`: patient
 DICOMs belong in `dcm/<patient>/`, converted PNGs are written to `png/`, and
 patient-level metadata aggregates are written to `json/`. Scripts with
 directory arguments can use alternate locations.
+
+### Annotation and classification data
+
+- `data/input/classes.txt` contains all BMP filenames that were classified as ACC.
+- `data/input/all_anno_3D.csv` contains all BMP filenames that have detection
+  coordinates, including 3D bounding-box and slice information.
+- `data/input/annotations.csv` combines those two sources by retaining only
+  filenames present in both files. The resulting rows provide the joint
+  classification and detection dataset: ACC labels from `classes.txt` and
+  detection coordinates from `all_anno_3D.csv`.
 
 ## Setup
 
@@ -86,10 +96,13 @@ python preprocessing/dicom_to_png.py \
 ```
 
 By default the script reads from `data/input/dcm/<patient>/` and uses each
-`image` value with `class_id=1` in `data/input/annotations.csv` as a patient ID
-and zero-based image index. It sorts that patient's DICOM filenames in descending natural
-order and converts only the selected files. For example, `0001/41.png`
-selects the DICOM at position `41` in patient `0001`'s sorted files and writes
+`image` value with `class_id=1` in `data/input/annotations.csv` to identify the
+patient folder and image number. It converts only the selected files. A filename
+whose numeric stem matches the annotation image number (for example, `41.dcm`
+or `00041.dcm`) is preferred. Otherwise, the image number is used as a
+zero-based position in the descending natural filename order. For example, `0001/41.png`
+selects the matching DICOM numbered `41`, or position `41` if no exact filename
+match exists, and writes
 `0001/41.png`, matching the annotation path. Legacy image values such as
 `0001_41.bmp` are normalized to `0001/41.png`. When the CSV contains a
 `class_id` column, only rows with `class_id=1` are converted; otherwise every
@@ -170,16 +183,19 @@ python preprocessing/grayscale_check.py /path/to/png-output
 
 ## Normalize listed annotations to 2D
 
-Keep only rows whose filename appears on any line in `data/input/detection.txt`.
-Normalize those rows to 2D bounding-box columns and label every retained row
-as `class_name=acc` and `class_id=1`:
+Keep only rows from `data/input/all_anno_3D.csv` whose BMP filename also appears
+on a line in `data/input/classes.txt`. This is the intersection of the
+classification and detection sources. Convert the source `x_min`, `x_max`,
+`y_min`, and `y_max` columns into the normalized `xmin`, `ymin`, `xmax`, and
+`ymax` columns, and label every retained row as `class_name=acc` and
+`class_id=1`. By default, write the joint dataset to
+`data/input/annotations.csv`:
 
 ```sh
 python preprocessing/norm_annotations.py
 ```
 
-By default, this updates `data/input/annotations.csv` in place. To normalize a
-different source and write to a separate output file:
+To use a different source or destination, pass explicit paths:
 
 ```sh
 python preprocessing/norm_annotations.py \

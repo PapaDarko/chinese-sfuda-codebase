@@ -4,10 +4,13 @@ data/input/*
 data/output/
 
 # Keep ACC classification list of files
-!data/input/detection.txt
+!data/input/classes.txt
 
-# Keep CSV for ACC detection
+# Keep CSV for joint ACC classification-detection
 !data/input/annotations.csv
+
+# Keep CSV source detection boxes
+!data/input/all_anno_3D.csv
 
 # <---- .gitignore template ---->
 # Byte-compiled / optimized / DLL files

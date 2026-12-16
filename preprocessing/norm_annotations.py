@@ -31,25 +31,25 @@ FIELD_NAMES = [
 def parse_arguments():
     project_dir = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(
-        description="Normalize annotation rows selected by detection.txt."
+        description="Normalize 3D annotations selected by classes.txt."
     )
     parser.add_argument(
         "--source-csv",
         type=Path,
-        default=project_dir / "data" / "input" / "annotations.csv",
-        help="Source annotation CSV (default: data/input/annotations.csv)",
+        default=project_dir / "data" / "input" / "all_anno_3D.csv",
+        help="Source 3D annotation CSV (default: data/input/all_anno_3D.csv)",
     )
     parser.add_argument(
         "--output-csv",
         type=Path,
         default=None,
-        help="Output CSV (default: overwrite --source-csv)",
+        help="Output CSV (default: data/input/annotations.csv)",
     )
     parser.add_argument(
         "--classes-file",
         type=Path,
-        default=project_dir / "data" / "input" / "detection.txt",
-        help="Filename list used to select images (default: data/input/detection.txt)",
+        default=project_dir / "data" / "input" / "classes.txt",
+        help="ACC filename list used to select images (default: data/input/classes.txt)",
     )
     return parser.parse_args()
 
@@ -166,11 +166,12 @@ def main():
     args = parse_arguments()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 
+    project_dir = Path(__file__).resolve().parents[1]
     source_csv = args.source_csv.expanduser().resolve()
     output_csv = (
         args.output_csv.expanduser().resolve()
         if args.output_csv is not None
-        else source_csv
+        else project_dir / "data" / "input" / "annotations.csv"
     )
     classes_file = args.classes_file.expanduser().resolve()
     try:
