@@ -1,15 +1,15 @@
 # Specific .gitignore rules
-# ignore data files - too large for version control
+# Ignore local DICOM and generated data; keep the annotation files below.
 data/input/*
 data/output/
 
-# Keep ACC classification list of files
+# Keep the ACC classification filename list.
 !data/input/classes.txt
 
-# Keep CSV for joint ACC classification-detection
+# Keep the normalized ACC classification/detection CSV.
 !data/input/annotations.csv
 
-# Keep CSV source detection boxes
+# Keep the source detection annotations CSV.
 !data/input/all_anno_3D.csv
 
 # <---- .gitignore template ---->

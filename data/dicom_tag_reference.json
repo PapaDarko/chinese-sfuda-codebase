@@ -33,7 +33,7 @@
     {
       "tag": "(0008,0018)",
       "name": "SOP Instance UID",
-      "description": "Match XML annotations to individual DICOM images"
+      "description": "Match annotations to individual DICOM images"
     },
     {
       "tag": "(0008,0070)",
