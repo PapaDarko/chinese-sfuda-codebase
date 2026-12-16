@@ -12,10 +12,10 @@ from pathlib import Path
 from PIL import Image, ImageColor, ImageDraw
 
 if __package__:
-    from .annotation_paths import annotation_png_reference
+    from .annotation_paths import annotation_output_relative
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from annotation_paths import annotation_png_reference
+    from annotation_paths import annotation_output_relative
 
 
 COORDINATE_ALIASES = {
@@ -125,7 +125,7 @@ def read_annotations(annotations_csv):
                 if not image:
                     continue
                 try:
-                    _, _, relative_path = annotation_png_reference(image)
+                    relative_path = annotation_output_relative(image)
                     coordinates = []
                     for coordinate in ("xmin", "ymin", "xmax", "ymax"):
                         raw_value = (row.get(columns[coordinate]) or "").strip()

@@ -216,7 +216,7 @@ def annotated_dicom_paths(annotations_csv, input_dir):
                 patient_id, image_number, dicom_paths
             )
             selected_images.add(
-                (source_path, destination_relative.with_suffix(".png"))
+                (source_path, destination_relative)
             )
         except ValueError as error:
             logging.warning("%s", error)

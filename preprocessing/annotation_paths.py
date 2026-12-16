@@ -45,3 +45,9 @@ def annotation_png_reference(image):
         )
 
     return patient_id, int(number), destination
+
+
+def annotation_output_relative(image):
+    """Return the PNG path that conversion and annotation drawing should use."""
+    _, _, destination = annotation_png_reference(image)
+    return destination
